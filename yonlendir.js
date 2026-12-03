@@ -13,9 +13,17 @@
   (async () => {
     for (let deneme = 0; deneme < 24; deneme++) {
       if (deneme) { yaz("Demo yeniden başlatılıyor; birazdan kendiliğinden açılacak…"); await bekle(5000); }
-      let j;
-      try { j = await (await getir(`${ad}.json?t=${Date.now()}`, 8000)).json(); } catch { continue; }
-      if (!j.url) continue;
+      // Adres önce doğrudan depodan okunur (GitHub Pages yeni sürümü yayınlamakta gecikebilir), sonra API, en son Pages.
+      const sahip = location.hostname.split(".")[0], depo = location.pathname.split("/").filter(Boolean)[0] || "gazi-demo";
+      const kaynaklar = [
+        () => getir(`https://raw.githubusercontent.com/${sahip}/${depo}/main/${ad}.json?t=${Date.now()}`, 7000).then((r) => (r.ok ? r.json() : Promise.reject())),
+        () => getir(`https://api.github.com/repos/${sahip}/${depo}/contents/${ad}.json?ref=main`, 7000).then((r) => (r.ok ? r.json() : Promise.reject()))
+          .then((d) => JSON.parse(decodeURIComponent(escape(atob(d.content.replace(/\s/g, "")))))),
+        () => getir(`${ad}.json?t=${Date.now()}`, 7000).then((r) => r.json()),
+      ];
+      const sonuclar = (await Promise.allSettled(kaynaklar.map((f) => f()))).filter((x) => x.status === "fulfilled" && x.value && x.value.url).map((x) => x.value);
+      if (!sonuclar.length) continue;
+      const j = sonuclar.sort((x, y) => String(y.guncelleme).localeCompare(String(x.guncelleme)))[0]; // en yeni adres
       const kok = j.url.replace(/\/+$/, ""), hedef = kok + "/" + location.search;
       ac.href = hedef;
       try {
